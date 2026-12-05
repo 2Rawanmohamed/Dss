@@ -5,6 +5,7 @@ Run:  streamlit run dss_app.py
 All algorithms are implemented from scratch with NumPy/Pandas so the team can explain every step.
 """
 import html
+import pathlib
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -12,6 +13,18 @@ import plotly.express as px
 import streamlit as st
 
 st.set_page_config(page_title="Supplier Selection DSS", page_icon="🧭", layout="wide")
+
+# Force the light theme (the colours of this app are designed for it). Streamlit reads this file at start-up,
+# so if it did not exist before, stop the app (Ctrl+C) and run it once more.
+_cfg = pathlib.Path(__file__).resolve().parent / ".streamlit" / "config.toml"
+if not _cfg.exists():
+    try:
+        _cfg.parent.mkdir(exist_ok=True)
+        _cfg.write_text(
+            '[theme]\nbase = "light"\nprimaryColor = "#0F5C5A"\nbackgroundColor = "#EEF2EE"\n'
+            'secondaryBackgroundColor = "#FFFFFF"\ntextColor = "#1B2A2F"\n', encoding="utf-8")
+    except OSError:
+        pass
 
 # ----------------------------------------------------------------------------------
 # Look & feel
@@ -44,6 +57,34 @@ h1, h2, h3, h4 {{ font-family: 'Bricolage Grotesque', 'Manrope', sans-serif !imp
 .stTabs [data-baseweb="tab-highlight"] {{ background:{AMBER}; }}
 div[data-testid="stMetric"] {{ background:#fff; border:1px solid #DCE4DF; border-radius:14px; padding:14px 18px; }}
 .stButton>button, .stDownloadButton>button {{ border-radius:10px; font-weight:600; }}
+
+/* ---- readable in both light and dark mode: force dark text on the light page ---- */
+:root {{ color-scheme: light; }}
+[data-testid="stHeader"] {{ background: {SAGE} !important; }}
+[data-testid="stSidebar"] {{ background: #FFFFFF !important; }}
+[data-testid="stMain"] h1, [data-testid="stMain"] h2, [data-testid="stMain"] h3, [data-testid="stMain"] h4,
+[data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 {{ color: {INK} !important; }}
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li,
+[data-testid="stMarkdownContainer"] strong, [data-testid="stMarkdownContainer"] em,
+[data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label, [data-testid="stCaptionContainer"] p,
+[data-testid="stCaptionContainer"], [data-testid="stRadio"] label p, [data-testid="stTable"] td, [data-testid="stTable"] th {{ color: {INK} !important; }}
+[data-testid="stTable"] table {{ background: #FFFFFF !important; }}
+[data-testid="stMetric"] * {{ color: {INK} !important; }}
+.stTabs [data-baseweb="tab"] p {{ color: {INK} !important; }}
+.stTabs [aria-selected="true"] p {{ color: #FFFFFF !important; }}
+.chip {{ color: {INK} !important; }}
+[data-baseweb="input"] > div, [data-baseweb="textarea"], [data-baseweb="select"] > div {{ background: #FFFFFF !important; }}
+input, textarea {{ color: {INK} !important; -webkit-text-fill-color: {INK} !important; background: #FFFFFF !important; }}
+[data-testid="stButton"] button, [data-testid="stDownloadButton"] button {{ background: #FFFFFF !important; color: {INK} !important; border: 1px solid #C9D3CE !important; }}
+[data-testid="stButton"] button[kind="primary"], [data-testid="stButton"] [data-testid="stBaseButton-primary"] {{ background: {TEAL} !important; border: 1px solid {TEAL} !important; }}
+[data-testid="stButton"] [data-testid="stBaseButton-primary"] [data-testid="stMarkdownContainer"] p, [data-testid="stButton"] button[kind="primary"] p {{ color: #FFFFFF !important; }}
+/* dark cards keep their light text (must come last, with higher specificity) */
+[data-testid="stMarkdownContainer"] .hero h1 {{ color: #FFFFFF !important; }}
+[data-testid="stMarkdownContainer"] .hero p {{ color: #C9D6D3 !important; }}
+[data-testid="stMarkdownContainer"] .hero p b {{ color: #FFFFFF !important; }}
+[data-testid="stMarkdownContainer"] .winner h2 {{ color: #FFFFFF !important; }}
+[data-testid="stMarkdownContainer"] .winner p {{ color: #D5ECE9 !important; }}
+[data-testid="stMarkdownContainer"] .pill.a {{ color: #FFFFFF !important; }}
 </style>
 """,
     unsafe_allow_html=True,
@@ -54,25 +95,23 @@ div[data-testid="stMetric"] {{ background:#fff; border:1px solid #DCE4DF; border
 # ----------------------------------------------------------------------------------
 SAMPLE_CRITERIA = pd.DataFrame(
     {
-        "Criterion": ["Cost", "Quality", "Delivery time", "Risk"],
-        "Direction": ["Cost", "Benefit", "Cost", "Cost"],
-        "Unit": ["EGP k / ton", "score 1-10", "days", "score 1-10"],
+        "Criterion": ["Cost", "Quality", "Delivery time"],
+        "Direction": ["Cost", "Benefit", "Cost"],
+        "Unit": ["EGP k / ton", "score 1-10", "days"],
     }
 )
 SAMPLE_MATRIX = pd.DataFrame(
     {
-        "Alternative": ["Nile Paper Mills", "EuroKraft (imported)", "Delta Cellulose", "Sahara Pulp & Paper"],
-        "Cost": [24, 31, 26, 22],
-        "Quality": [7, 9, 8, 6],
-        "Delivery time": [5, 20, 8, 10],
-        "Risk": [3, 5, 3, 6],
+        "Alternative": ["Nile Paper Mills", "EuroKraft (imported)", "Delta Cellulose"],
+        "Cost": [24, 31, 26],
+        "Quality": [7, 9, 8],
+        "Delivery time": [5, 20, 8],
     }
 )
 SAMPLE_PAIRS = {  # row criterion vs column criterion (Saaty scale; <1 means the column criterion is more important)
-    ("Cost", "Quality"): 2.0, ("Cost", "Delivery time"): 3.0, ("Cost", "Risk"): 2.0,
-    ("Quality", "Delivery time"): 2.0, ("Quality", "Risk"): 1.0,
-    ("Delivery time", "Risk"): 1 / 2,
+    ("Cost", "Quality"): 2.0, ("Cost", "Delivery time"): 3.0, ("Quality", "Delivery time"): 2.0,
 }
+DEFAULT_ALTS = list(SAMPLE_MATRIX["Alternative"])
 SAATY = [1 / k for k in range(9, 1, -1)] + [float(k) for k in range(1, 10)]
 RI = {1: 0, 2: 0, 3: 0.58, 4: 0.90, 5: 1.12, 6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45, 10: 1.49}
 
@@ -81,22 +120,28 @@ RI = {1: 0, 2: 0, 3: 0.58, 4: 0.90, 5: 1.12, 6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45,
 # Algorithms (from scratch)
 # ----------------------------------------------------------------------------------
 def ahp_priorities(A):
-    """Principal-eigenvector priorities + consistency check. A = reciprocal pairwise matrix."""
+    """AHP as taught in the lecture: divide every cell by its column sum, the row average is the weight.
+    lambda_max = mean((A w) / w); CI = (lambda_max - n) / (n - 1); CR = CI / RI."""
     n = len(A)
+    norm = A / A.sum(axis=0)
+    w = norm.mean(axis=1)
+    lam = float(np.mean((A @ w) / w))
+    ci = (lam - n) / (n - 1) if n > 1 else 0.0
+    cr = ci / RI[n] if RI.get(n, 0) > 0 else 0.0
+    return w, lam, ci, cr, norm
+
+
+def ahp_eigen(A):
+    """Exact principal eigenvector (used only to cross-check the lecture method)."""
     vals, vecs = np.linalg.eig(A)
     k = int(np.argmax(vals.real))
     w = np.abs(vecs[:, k].real)
-    w = w / w.sum()
-    lam = float(vals[k].real)
-    ci = (lam - n) / (n - 1) if n > 1 else 0.0
-    cr = ci / RI[n] if RI.get(n, 0) > 0 else 0.0
-    norm = A / A.sum(axis=0)
-    return w, lam, ci, cr, norm
+    return w / w.sum()
 
 
 def ahp_local_priorities(X, is_cost):
     """Alternatives vs each criterion: ratio-scale pairwise matrix a_ab = v_a/v_b (benefit) or v_b/v_a (cost).
-    Such a matrix is perfectly consistent, so its principal eigenvector equals the normalised values."""
+    Such a matrix is perfectly consistent, so every AHP method gives the same normalised values."""
     V = np.where(is_cost[None, :], 1.0 / X, X)
     return V / V.sum(axis=0)
 
@@ -124,6 +169,34 @@ def reweight(w, j, t):
     return out
 
 
+def hand_ahp(A, L, dec=3):
+    """AHP the way it is done on paper: normalise columns, average rows, round every step."""
+    N = np.round(A / A.sum(axis=0), dec)
+    w = np.round(N.mean(axis=1), dec)
+    return w, np.round(np.round(L, dec) @ w, dec)
+
+
+def hand_topsis(X, w, is_cost, dec=4):
+    """TOPSIS the way it is done on paper: every intermediate table rounded."""
+    R = np.round(X / np.sqrt((X ** 2).sum(axis=0)), dec)
+    V = np.round(R * w, dec)
+    best = np.where(is_cost, V.min(axis=0), V.max(axis=0))
+    worst = np.where(is_cost, V.max(axis=0), V.min(axis=0))
+    dp = np.round(np.sqrt(((V - best) ** 2).sum(axis=1)), dec)
+    dm = np.round(np.sqrt(((V - worst) ** 2).sum(axis=1)), dec)
+    return np.round(dm / (dp + dm), dec)
+
+
+def build_base(old, alt_names, crit_names):
+    """Decision matrix for the current alternatives/criteria, keeping old values by position."""
+    base = pd.DataFrame({"Alternative": alt_names})
+    for c in crit_names:
+        s_old = pd.to_numeric(old[c], errors="coerce") if c in old.columns else pd.Series(dtype=float)
+        fill = float(s_old.median()) if s_old.notna().any() else 1.0
+        base[c] = [float(s_old.iloc[i]) if i < len(s_old) and pd.notna(s_old.iloc[i]) else fill for i in range(len(alt_names))]
+    return base
+
+
 def style_fig(fig, h=360):
     fig.update_layout(
         height=h, margin=dict(l=10, r=10, t=40, b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="#fff",
@@ -147,10 +220,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+_b1, _b2 = st.columns([1, 4])
+calc_clicked = _b1.button("Calculate", type="primary", width="stretch")
+_b2.caption("Results also update automatically when you change any input. Press Calculate to recompute and confirm the recommendation.")
+
 with st.sidebar:
     st.header("How to use")
     st.markdown(
-        "1. **A** – describe the problem\n2. **B** – enter alternatives, criteria and judgments\n"
+        "1. **A** – describe the problem and name the alternatives\n2. **B** – enter criteria, values and judgments\n"
         "3. **C** – review every calculation step\n4. **D** – read the results and recommendation\n5. **E** – see how the algorithms work"
     )
     st.caption("Change any input and every result updates automatically.")
@@ -177,9 +254,16 @@ with tabA:
             "Management must choose one main supplier for the next two years.",
             key="problem", height=130,
         )
-        st.text_input("Decision goal", "Select the supplier that gives the best balance of cost, quality, delivery, risk and profit.", key="goal")
+        st.text_input("Decision goal", "Select the supplier that gives the best balance of cost, quality and delivery time.", key="goal")
+        st.subheader("Alternatives")
+        n_alts = int(st.number_input("Number of alternatives", min_value=2, max_value=8, value=3, step=1, key="n_alts"))
+        alt_names = []
+        _ac = st.columns(2)
+        for _i in range(n_alts):
+            _d = DEFAULT_ALTS[_i] if _i < len(DEFAULT_ALTS) else f"Alternative {_i + 1}"
+            alt_names.append(_ac[_i % 2].text_input(f"Alternative {_i + 1}", _d, key=f"alt_name_{_i}").strip())
     with c2:
-        st.subheader("Alternatives and criteria")
+        st.subheader("Decision criteria")
         alt_box = st.container()
         st.markdown(
             "**Why these two techniques?**  \n"
@@ -210,34 +294,31 @@ with tabB:
         st.error("Enter between 2 and 10 criteria with unique names.")
         ok = False
 
+    if not (len(alt_names) >= 2 and all(alt_names) and len(set(alt_names)) == len(alt_names)):
+        st.error("Go to tab A: every alternative needs a unique, non-empty name.")
+        ok = False
+
     if ok:
-        # keep matrix values when the criteria list changes
-        sig = tuple(names)
+        sig = (tuple(names), tuple(alt_names))
         if "mx_current" not in st.session_state:
             st.session_state.mx_current = SAMPLE_MATRIX.copy()
         if st.session_state.get("mx_sig") != sig:
-            st.session_state.mx_base = st.session_state.mx_current.reindex(columns=["Alternative"] + names)
+            st.session_state.mx_base = build_base(st.session_state.mx_current, alt_names, names)
             st.session_state.mx_sig = sig
 
         st.subheader("2 · Decision matrix (performance of each alternative)")
+        st.caption("The alternatives and their names come from tab A. Enter one value per criterion (↓ lower is better, ↑ higher is better).")
         units = dict(zip(crit_df["Criterion"], crit_df["Unit"].fillna("")))
         cfg = {n: st.column_config.NumberColumn(f"{n} ({'↓' if c else '↑'} {units.get(n, '')})".strip(), min_value=0.0001, format="%g")
                for n, c in zip(names, is_cost)}
         mx_in = st.data_editor(
-            st.session_state.mx_base, num_rows="dynamic", width="stretch",
+            st.session_state.mx_base, num_rows="fixed", width="stretch", disabled=["Alternative"],
             key=f"mx_editor_{abs(hash(sig))}", column_config=cfg,
         )
         st.session_state.mx_current = mx_in
-        mx = mx_in.dropna(subset=["Alternative"]).copy()
-        mx = mx[mx["Alternative"].astype(str).str.strip() != ""]
-        if len(mx) < 2:
-            st.error("Enter at least 2 alternatives.")
-            ok = False
-        elif mx[names].isna().any().any() or (mx[names].apply(pd.to_numeric, errors="coerce") <= 0).any().any():
+        mx = mx_in.copy()
+        if mx[names].isna().any().any() or (mx[names].apply(pd.to_numeric, errors="coerce") <= 0).any().any():
             st.error("Every alternative needs a positive number for every criterion.")
-            ok = False
-        elif mx["Alternative"].duplicated().any():
-            st.error("Alternative names must be unique.")
             ok = False
 
     if ok:
@@ -268,15 +349,14 @@ with tabB:
 # Fill the live summary on tab A
 with alt_box:
     if ok:
-        st.markdown("**Alternatives**")
-        st.markdown("".join(f'<span class="chip">{html.escape(a)}</span>' for a in alts), unsafe_allow_html=True)
-        st.markdown("**Decision criteria** (red = lower is better, teal = higher is better)")
+        st.markdown("Criteria (red = lower is better, teal = higher is better)")
         st.markdown(
             "".join(f'<span class="chip {"cost" if c else "benefit"}">{html.escape(nm)}</span>' for nm, c in zip(names, is_cost)),
             unsafe_allow_html=True,
         )
+        st.caption("Criteria and the values of each alternative are entered in tab B.")
     else:
-        st.info("Complete the inputs in tab B to see the alternatives and criteria here.")
+        st.info("Complete the inputs in tabs A and B to see the criteria here.")
 
 # ----------------------------------------------------------------------------------
 # Computations
@@ -462,6 +542,59 @@ with tabD:
         ))
 
 # ----------------------------------------------------------------------------------
+# Verification: manual calculation vs program
+# ----------------------------------------------------------------------------------
+with tabD:
+    if ok:
+        st.subheader("Verification: manual calculation vs program")
+        st.caption("Manual = the calculation done on paper (every table rounded: AHP to 3 decimals, TOPSIS to 4). Program = full precision.")
+        w_hand, S_hand = hand_ahp(A, L)
+        C_hand = hand_topsis(X, np.round(w_top, 3), is_cost)
+        w_eig = ahp_eigen(A)
+        v1, v2 = st.columns(2)
+        with v1:
+            wt = pd.DataFrame({"Manual": w_hand, "Program": w_ahp, "Exact eigenvector": w_eig}, index=names)
+            wt["Manual - Program"] = wt["Manual"] - wt["Program"]
+            st.markdown("**AHP criteria weights**")
+            st.dataframe(wt.style.format("{:.4f}"), width="stretch")
+        with v2:
+            sc = pd.DataFrame(
+                {"AHP manual": S_hand, "AHP program": ahp_score, "TOPSIS manual": C_hand, "TOPSIS program": closeness}, index=alts)
+            st.markdown("**Scores**")
+            st.dataframe(sc.style.format("{:.4f}"), width="stretch")
+
+        # independent checks
+        Lc = np.zeros_like(L)
+        for jj in range(m):
+            vv = np.where(is_cost[jj], 1.0 / X[:, jj], X[:, jj])
+            Lc[:, jj] = ahp_eigen(vv[:, None] / vv[None, :])
+        checks = [("AHP scores: explicit pairwise matrices + exact eigenvector vs our formula", float(np.abs(Lc @ w_ahp - ahp_score).max()), 1e-6)]
+        try:
+            from pymcdm.methods import TOPSIS as PyTOPSIS
+            from pymcdm.normalizations import vector_normalization
+            ref = np.asarray(PyTOPSIS(normalization_function=vector_normalization)(X, w_top, np.where(is_cost, -1, 1)), dtype=float)
+            checks.append(("TOPSIS: PyMCDM library vs our code", float(np.abs(ref - closeness).max()), 1e-6))
+        except ImportError:
+            st.info("Install PyMCDM (pip install pymcdm) to also verify TOPSIS against the library.")
+        checks.append(("AHP weights: exact eigenvector vs row-average method (approximation)", float(np.abs(w_eig - w_ahp).max()), 0.01))
+        chk = pd.DataFrame(
+            {"Max difference": [c[1] for c in checks], "Result": ["Match" if c[1] < c[2] else "Check" for c in checks]},
+            index=[c[0] for c in checks])
+        st.markdown("**Independent checks (full precision)**")
+        st.dataframe(chk.style.format({"Max difference": "{:.2e}"}), width="stretch")
+
+        same_rank = bool((rank_of(S_hand) == ahp_rank).all() and (rank_of(C_hand) == top_rank).all())
+        if all(c[1] < c[2] for c in checks):
+            st.success("All checks pass. " + ("The manual calculation gives the same ranking as the program." if same_rank else "The manual rounding changes the ranking, so keep more decimals."))
+        else:
+            st.error("A check failed. Review the inputs.")
+        st.markdown(
+            "**Why do manual and program values differ slightly?** On paper every table is rounded to 3 or 4 decimals. "
+            "The program keeps full precision. The row-average method used in the lecture is also an approximation of the exact "
+            "eigenvector; when the judgments are consistent (CR < 0.10) the two are almost identical and the ranking is the same."
+        )
+
+# ----------------------------------------------------------------------------------
 # E. How it works
 # ----------------------------------------------------------------------------------
 with tabE:
@@ -469,9 +602,10 @@ with tabE:
     with e1:
         st.subheader("AHP")
         st.markdown("1. Build the reciprocal matrix **A** where a_ij is how much more important criterion *i* is than *j* (a_ji = 1 / a_ij).")
-        st.latex(r"A\,w = \lambda_{max}\,w \qquad \sum w_i = 1")
-        st.markdown("2. The weights **w** are the principal eigenvector of A.\n3. Check consistency:")
-        st.latex(r"CI = \frac{\lambda_{max}-n}{n-1}, \qquad CR = \frac{CI}{RI} < 0.10")
+        st.markdown("2. Divide every cell by its column sum, then average each row. The row average is the criterion weight **w**:")
+        st.latex(r"\bar a_{ij}=\frac{a_{ij}}{\sum_i a_{ij}}, \qquad w_i=\frac{1}{n}\sum_j \bar a_{ij}")
+        st.markdown("3. Check consistency:")
+        st.latex(r"\lambda_{max}=\frac{1}{n}\sum_i \frac{(Aw)_i}{w_i}, \quad CI=\frac{\lambda_{max}-n}{n-1}, \quad CR=\frac{CI}{RI}<0.10")
         st.markdown("4. For every criterion, compare the alternatives by the ratio of their values (inverted for cost criteria) and normalise to get local priorities **L**.")
         st.markdown("5. Global score:")
         st.latex(r"S_a = \sum_{j} w_j \, L_{a j}")
@@ -484,3 +618,10 @@ with tabE:
         st.markdown("5. Closeness coefficient (higher is better):")
         st.latex(r"C_i = \frac{D_i^{-}}{D_i^{+}+D_i^{-}}")
     st.info("Both algorithms are implemented from scratch with NumPy in `dss_app.py` (functions `ahp_priorities`, `ahp_local_priorities`, `topsis`).")
+
+if calc_clicked:
+    if ok:
+        st.toast(f"Calculated. Recommended: {alts[win]} (AHP {ahp_score[win]:.3f}, TOPSIS {closeness[win]:.3f})", icon="✅")
+    else:
+        st.toast("Fix the inputs in tabs A and B first.", icon="⚠️")
+
